@@ -15,6 +15,8 @@ import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.io.IOException;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -29,14 +31,19 @@ import javax.swing.ImageIcon;
 import javax.swing.InputMap;
 import javax.swing.JButton;
 import javax.swing.JComponent;
+import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JRootPane;
 import javax.swing.JScrollPane;
+import javax.swing.JSlider;
+import javax.swing.JTextField;
 import javax.swing.KeyStroke;
 import javax.swing.ScrollPaneConstants;
 import javax.swing.SwingUtilities;
+import javax.swing.WindowConstants;
+import javax.swing.event.ChangeEvent;
 
 import mc.jazhdo.JRoundPanel;
 import mc.jazhdo.Main;
@@ -97,11 +104,9 @@ public class Todo extends Program {
             return;
         }
         JButton settingsButton = new JButton(settingsIcon);
-        settingsButton.addActionListener(new AbstractAction() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                // TODO: Open Settings
-            }
+        settingsButton.addActionListener((ActionEvent e) -> {
+            JDialog settings = new JDialog(frame);
+            
         });
         header.add(settingsButton, BorderLayout.LINE_END);
 
@@ -132,7 +137,7 @@ public class Todo extends Program {
             try (PreparedStatement ps = conn.prepareStatement("SELECT * FROM tasks")) {
                 ResultSet results = ps.executeQuery();
                 while (results.next()) {
-                    float color = results.getInt("color") / 100.0f;
+                    int color = results.getInt("color");
                     String content = results.getString("content");
                     boolean done = results.getInt("done") == 1;
                     SwingUtilities.invokeLater(() -> createTask(color, content, done));
@@ -157,10 +162,10 @@ public class Todo extends Program {
     public void wrapUp() {
     }
 
-    private void createTask(float bgColor, String content, boolean checked) {
+    private void createTask(int bgColor, String content, boolean checked) {
         JRoundPanel bg = new JRoundPanel(60);
         bg.setLayout(new BoxLayout(bg, BoxLayout.X_AXIS));
-        bg.setBackground(Color.getHSBColor(bgColor, 0.65f, 0.94f));
+        bg.setBackground(Color.getHSBColor(bgColor / 100.0f, 0.65f, 0.94f));
         bg.setMaximumSize(new Dimension(Integer.MAX_VALUE, 60));
         bg.setPreferredSize(new Dimension(tasksScroll.getWidth() - 40, 60));
         frame.addComponentListener(new ComponentAdapter() {
@@ -208,8 +213,17 @@ public class Todo extends Program {
         check.setVisible(true);
         check.setBorder(BorderFactory.createEmptyBorder(0, 13, 0, 10));
 
+        JLabel contents = new JLabel(content);
+        contents.setFont(contents.getFont().deriveFont(Font.PLAIN, 30f));
+        contents.setVisible(true);
+
         bg.addMouseListener(new MouseAdapter() {
             boolean checkState = checked;
+            boolean optionsOpened = false;
+            boolean editOpen = false;
+            boolean colorMenuOpen = false;
+            String taskContent = content;
+            int taskColor = bgColor;
             
             @Override
             public void mousePressed(MouseEvent e) {
@@ -220,15 +234,149 @@ public class Todo extends Program {
                     check.setIcon(checkState ? checkedIcon : uncheckedIcon);
                     check.setOpaque(false);
                 } else if (e.getButton() == MouseEvent.BUTTON3) {
-                    // TODO open context menu
-                    JOptionPane.showMessageDialog(root, "Opening context menu.");
+                    if (optionsOpened) {
+                        JOptionPane.showMessageDialog(bg, "You can only have one instance of the options menu open.");
+                        return;
+                    }
+                    optionsOpened = true;
+
+                    JDialog options = new JDialog(frame);
+                    options.setLayout(new BorderLayout());
+                    options.setTitle("Options");
+                    options.setSize(180, 110);
+                    options.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
+                    options.setResizable(false);
+                    Runnable closeOptions = () -> {
+                        optionsOpened = false;
+                        options.dispose();
+                    };
+                    Main.addCtrlOrCmdKeyPlusWCloseKey(options, options.getRootPane(), () -> closeOptions.run());
+                    options.addWindowListener(new WindowAdapter() {
+                        @Override 
+                        public void windowClosing(WindowEvent e) {
+                            closeOptions.run();
+                        }
+                    });
+                    options.setLocation(Main.getCenterWithOffsets(180, 110));
+
+                    JButton edit = new JButton("Edit Task"), color = new JButton("Change Color"), delete = new JButton("Delete Task");
+                    edit.addActionListener((ActionEvent e1) -> {
+                        if (editOpen) {
+                            JOptionPane.showMessageDialog(edit, "You can only have one instance of the edit menu open.");
+                            return;
+                        }
+                        editOpen = true;
+
+                        JDialog newContent = new JDialog();
+                        newContent.setTitle("Edit Task");
+                        newContent.setLayout(new BorderLayout());
+                        newContent.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
+                        newContent.setResizable(false);
+                        newContent.setSize(180, 110);
+                        newContent.setLocation(Main.getCenterWithOffsets(180, 110));
+                        Runnable close = () -> {
+                            editOpen = false;
+                            newContent.dispose();
+                        };
+                        Main.addCtrlOrCmdKeyPlusWCloseKey(newContent, newContent.getRootPane(), () -> close.run());
+                        newContent.addWindowListener(new WindowAdapter() {
+                            @Override
+                            public void windowClosing(WindowEvent e) {
+                                close.run();
+                            }
+                        });
+
+                        JTextField input = new JTextField(taskContent);
+                        newContent.addWindowListener(new WindowAdapter() {
+                            @Override
+                            public void windowClosing(WindowEvent e) {
+                                close.run();
+                            }
+                        });
+
+                        JButton ok = new JButton("Save");
+                        ok.addActionListener((ActionEvent e2) -> {
+                            taskContent = input.getText();
+                            contents.setText(taskContent);
+                            close.run();
+                        });
+
+                        newContent.add(input, BorderLayout.CENTER);
+                        newContent.add(ok, BorderLayout.PAGE_END);
+                        newContent.setVisible(true);
+                    });
+                    color.addActionListener((ActionEvent e1) -> {
+                        if (colorMenuOpen) {
+                            JOptionPane.showMessageDialog(color, "You can only have one instance of the color menu open.");
+                            return;
+                        }
+                        colorMenuOpen = true;
+                        
+                        JDialog colorMenu = new JDialog(frame);
+                        colorMenu.setLayout(new BorderLayout());
+                        colorMenu.setTitle("Change Color");
+                        colorMenu.setSize(250, 350);
+                        colorMenu.setResizable(false);
+                        colorMenu.setLocation(Main.getCenterWithOffsets(250, 350));
+                        colorMenu.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
+                        Runnable close = () -> {
+                            colorMenuOpen = false;
+                            colorMenu.dispose();
+                        };
+                        Main.addCtrlOrCmdKeyPlusWCloseKey(colorMenu, colorMenu.getRootPane(), () -> close.run());
+                        colorMenu.addWindowListener(new WindowAdapter() {
+                            @Override
+                            public void windowClosing(WindowEvent e) {
+                                close.run();
+                            }
+                        });
+
+                        JRoundPanel preview = new JRoundPanel(300);
+                        preview.setBackground(Color.getHSBColor(taskColor / 100.0f, 0.65f, 0.94f));
+                        preview.setPreferredSize(new Dimension(250, 250));
+                        colorMenu.add(preview, BorderLayout.PAGE_START);
+
+                        JLabel label = new JLabel("Hue");
+                        label.setFont(label.getFont().deriveFont(Font.BOLD, 28.0f));
+                        label.setBorder(BorderFactory.createEmptyBorder(0, 5, 0, 0));
+                        colorMenu.add(label, BorderLayout.LINE_START);
+
+                        JSlider slider = new JSlider(JSlider.HORIZONTAL);
+                        slider.setValue(taskColor);
+                        slider.addChangeListener((ChangeEvent e2) -> {
+                            preview.setBackground(Color.getHSBColor(slider.getValue() / 100.0f, 0.65f, 0.94f));
+                            preview.setOpaque(false);
+                        });
+                        colorMenu.add(slider, BorderLayout.LINE_END);
+
+                        JButton save = new JButton("Save");
+                        save.setFont(save.getFont().deriveFont(Font.BOLD, 24.0f));
+                        save.addActionListener((ActionEvent e2) -> {
+                            taskColor = slider.getValue();
+                            bg.setBackground(Color.getHSBColor(taskColor / 100.0f, 0.65f, 0.94f));
+                            close.run();
+                        });
+                        colorMenu.add(save, BorderLayout.PAGE_END);
+
+                        colorMenu.setVisible(true);
+                    });
+                    delete.addActionListener((ActionEvent e1) -> {
+                        if (JOptionPane.showConfirmDialog(delete, "Are you sure you want to delete?", "Select an Option", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) == 0) {
+                            tasksContainer.remove(bg);
+                            options.dispose();
+                            frame.revalidate();
+                            frame.repaint();
+                        }
+                    });
+
+                    options.add(edit, BorderLayout.PAGE_START);
+                    options.add(color, BorderLayout.CENTER);
+                    options.add(delete, BorderLayout.PAGE_END);
+
+                    options.setVisible(true);
                 }
             }
         });
-
-        JLabel contents = new JLabel(content);
-        contents.setFont(contents.getFont().deriveFont(Font.PLAIN, 30f));
-        contents.setVisible(true);
 
         bg.add(check);
         bg.add(contents);

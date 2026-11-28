@@ -198,11 +198,15 @@ public class Main {
         frame.setSize(width, height);
         frame.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         frame.setResizable(resizable);
+        frame.setLocation(getCenterWithOffsets(width, height));
+        return frame;
+    }
+
+    public static Point getCenterWithOffsets(int width, int height) {
         Point center = device.getCenterPoint();
         center.x -= width / 2;
         center.y -= height / 2;
-        frame.setLocation(center);
-        return frame;
+        return center;
     }
 
     public static byte[] getResource(String filename) throws IOException {
