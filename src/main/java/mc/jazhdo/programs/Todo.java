@@ -2,10 +2,12 @@ package mc.jazhdo.programs;
 
 import java.awt.BorderLayout;
 import java.awt.Color;
-import java.awt.Component;
 import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.Font;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
 import java.awt.event.ActionEvent;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
@@ -40,6 +42,7 @@ import javax.swing.JScrollPane;
 import javax.swing.JSlider;
 import javax.swing.JTextField;
 import javax.swing.KeyStroke;
+import javax.swing.OverlayLayout;
 import javax.swing.ScrollPaneConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.WindowConstants;
@@ -73,10 +76,121 @@ public class Todo extends Program {
 
         frame.setMinimumSize(new Dimension(360, 180));
 
-        contentPane.setLayout(new BoxLayout(contentPane, BoxLayout.Y_AXIS));
+        contentPane.setLayout(new OverlayLayout(contentPane));
+
+        JPanel addContainer = new JPanel(new GridBagLayout());
+        addContainer.setOpaque(false);
+
+        JRoundPanel add = new JRoundPanel(70);
+        add.setPreferredSize(new Dimension(70, 70));
+        add.setBackground(Color.RED);
+        add.setLayout(new GridBagLayout());
+        add.addMouseListener(new MouseAdapter() {
+            private boolean newTaskOpen = false;
+
+            @Override 
+            public void mousePressed(MouseEvent e) {
+                if (e.getButton() == MouseEvent.BUTTON3) JOptionPane.showMessageDialog(add, "Left click the add button to add a task.");
+                else if (newTaskOpen) JOptionPane.showMessageDialog(add, "You can only have one instance of the task add popup open.");
+                else if (e.getButton() != MouseEvent.BUTTON1) return;
+                newTaskOpen = true;
+
+                JDialog newTask = new JDialog(frame);
+                newTask.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
+                Runnable close = () -> {
+                    newTaskOpen = false;
+                    newTask.dispose();
+                };
+                newTask.addWindowListener(new WindowAdapter() {
+                    @Override 
+                    public void windowClosing(WindowEvent e) {
+                        close.run();
+                    }
+                });
+                Main.addCtrlOrCmdKeyPlusWCloseKey(newTask, newTask.getRootPane(), close);
+                newTask.setLayout(new BoxLayout(newTask.getContentPane(), BoxLayout.Y_AXIS));
+                newTask.setSize(250, 177);
+                newTask.setTitle("Add a New Task");
+                newTask.setResizable(false);
+                newTask.setLocation(Main.getCenterWithOffsets(250, 177));
+
+                JPanel colorChooser = new JPanel(new BorderLayout());
+                JLabel colorTitle = new JLabel("Choose a color");
+                colorTitle.setFont(colorTitle.getFont().deriveFont(Font.BOLD, 14.0f));
+                colorTitle.setBorder(BorderFactory.createEmptyBorder(5, 5, 5, 0));
+                colorChooser.add(colorTitle, BorderLayout.PAGE_START);
+                JRoundPanel preview = new JRoundPanel(50);
+                preview.setPreferredSize(new Dimension(50, 50));
+                preview.setBackground(getTaskColor(0));
+                colorChooser.add(preview, BorderLayout.LINE_START);
+                JSlider slider = new JSlider(0, 100, 0);
+                slider.addChangeListener((ChangeEvent e1) -> {
+                    preview.setBackground(getTaskColor(slider.getValue()));
+                    preview.setOpaque(false);
+                });
+                colorChooser.add(slider, BorderLayout.LINE_END);
+                newTask.add(colorChooser);
+
+                JPanel input = new JPanel(new BorderLayout());
+                JLabel inputTitle = new JLabel("What do you want to do?");
+                inputTitle.setBorder(BorderFactory.createEmptyBorder(0, 5, 0, 0));
+                input.add(inputTitle, BorderLayout.PAGE_START);
+                inputTitle.setFont(inputTitle.getFont().deriveFont(Font.BOLD, 14.0f));
+                JTextField contentInput = new JTextField();
+                input.add(contentInput, BorderLayout.CENTER);
+                newTask.add(input);
+
+                JPanel buttonRow = new JPanel();
+                buttonRow.setLayout(new BoxLayout(buttonRow, BoxLayout.X_AXIS));
+                JButton finishButton = new JButton("Add Task");
+                finishButton.addActionListener((ActionEvent e1) -> {
+                    int selectedColor = slider.getValue();
+                    String chosenContent = contentInput.getText();
+                    Main.db.run(conn -> {
+                        PreparedStatement ps = conn.prepareStatement("INSERT INTO tasks (color, content) VALUES (?, ?)");
+                        ps.setInt(1, selectedColor);
+                        ps.setString(2, chosenContent);
+                        ps.executeUpdate();
+
+                        Statement s = conn.createStatement();
+                        ResultSet result = s.executeQuery("SELECT last_insert_rowid()");
+                        result.next();
+                        long rowid = result.getLong(1);
+                        SwingUtilities.invokeLater(() -> {
+                            createTask(selectedColor, chosenContent, false, rowid);
+                            frame.revalidate();
+                            frame.repaint();
+                        });
+                    });
+                    close.run();
+                });
+                JButton cancelButton = new JButton("Cancel");
+                cancelButton.addActionListener((ActionEvent e1) -> close.run());
+                buttonRow.add(finishButton);
+                buttonRow.add(cancelButton);
+                newTask.add(buttonRow);
+
+                newTask.setVisible(true);
+            }
+        });
+
+        JLabel addLabel = new JLabel("Add");
+        addLabel.setFont(addLabel.getFont().deriveFont(Font.BOLD, 24.0f));
+        add.add(addLabel);
+
+        GridBagConstraints addConstraints = new GridBagConstraints();
+        addConstraints.gridx = 0;
+        addConstraints.gridy = 0;
+        addConstraints.anchor = GridBagConstraints.SOUTHWEST;
+        addConstraints.weightx = 1.0;
+        addConstraints.weighty = 1.0;
+        addConstraints.insets = new Insets(0, 20, 20, 0);
+        addContainer.add(add, addConstraints);
+
+        contentPane.add(addContainer);
 
         main.setLayout(new BorderLayout());
-        main.setAlignmentX(Component.CENTER_ALIGNMENT);
+        main.setAlignmentX(JPanel.CENTER_ALIGNMENT);
         main.addMouseListener(new MouseAdapter() {
             @Override 
             public void mousePressed(MouseEvent e) {
@@ -134,17 +248,18 @@ public class Todo extends Program {
                 return;
             }
 
-            try (PreparedStatement ps = conn.prepareStatement("SELECT * FROM tasks")) {
+            try (PreparedStatement ps = conn.prepareStatement("SELECT color, content, done, rowid FROM tasks")) {
                 ResultSet results = ps.executeQuery();
                 while (results.next()) {
                     int color = results.getInt("color");
+                    long rowid = results.getLong("rowid");
                     String content = results.getString("content");
                     boolean done = results.getInt("done") == 1;
-                    SwingUtilities.invokeLater(() -> createTask(color, content, done));
+                    SwingUtilities.invokeLater(() -> createTask(color, content, done, rowid));
                 }
                 SwingUtilities.invokeLater(() -> {
-                    tasksContainer.revalidate();
-                    tasksContainer.repaint();
+                    frame.revalidate();
+                    frame.repaint();
                 });
             } catch (SQLException ex) {
                 Main.logger.info("There was an error getting tasks from the tasks table. Error: {}", ex.getMessage());
@@ -162,10 +277,14 @@ public class Todo extends Program {
     public void wrapUp() {
     }
 
-    private void createTask(int bgColor, String content, boolean checked) {
+    private Color getTaskColor(int hue) {
+        return Color.getHSBColor(hue / 100.0f, 0.65f, 0.94f);
+    }
+
+    private void createTask(int bgColor, String content, boolean checked, long rowid) {
         JRoundPanel bg = new JRoundPanel(60);
         bg.setLayout(new BoxLayout(bg, BoxLayout.X_AXIS));
-        bg.setBackground(Color.getHSBColor(bgColor / 100.0f, 0.65f, 0.94f));
+        bg.setBackground(getTaskColor(bgColor));
         bg.setMaximumSize(new Dimension(Integer.MAX_VALUE, 60));
         bg.setPreferredSize(new Dimension(tasksScroll.getWidth() - 40, 60));
         frame.addComponentListener(new ComponentAdapter() {
@@ -208,7 +327,7 @@ public class Todo extends Program {
             }
         });
 
-        JLabel check = new JLabel(uncheckedIcon);
+        JLabel check = new JLabel(checked ? checkedIcon : uncheckedIcon);
         check.setSize(50, 50);
         check.setVisible(true);
         check.setBorder(BorderFactory.createEmptyBorder(0, 13, 0, 10));
@@ -227,9 +346,7 @@ public class Todo extends Program {
             
             @Override
             public void mousePressed(MouseEvent e) {
-                // Button order: Left, Scroll Wheel, Right
                 if (e.getButton() == MouseEvent.BUTTON1) {
-                    // bg.requestFocusInWindow();
                     checkState = !checkState;
                     check.setIcon(checkState ? checkedIcon : uncheckedIcon);
                     check.setOpaque(false);
@@ -250,7 +367,7 @@ public class Todo extends Program {
                         optionsOpened = false;
                         options.dispose();
                     };
-                    Main.addCtrlOrCmdKeyPlusWCloseKey(options, options.getRootPane(), () -> closeOptions.run());
+                    Main.addCtrlOrCmdKeyPlusWCloseKey(options, options.getRootPane(), closeOptions);
                     options.addWindowListener(new WindowAdapter() {
                         @Override 
                         public void windowClosing(WindowEvent e) {
@@ -267,7 +384,7 @@ public class Todo extends Program {
                         }
                         editOpen = true;
 
-                        JDialog newContent = new JDialog();
+                        JDialog newContent = new JDialog(options);
                         newContent.setTitle("Edit Task");
                         newContent.setLayout(new BorderLayout());
                         newContent.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
@@ -278,7 +395,7 @@ public class Todo extends Program {
                             editOpen = false;
                             newContent.dispose();
                         };
-                        Main.addCtrlOrCmdKeyPlusWCloseKey(newContent, newContent.getRootPane(), () -> close.run());
+                        Main.addCtrlOrCmdKeyPlusWCloseKey(newContent, newContent.getRootPane(), close);
                         newContent.addWindowListener(new WindowAdapter() {
                             @Override
                             public void windowClosing(WindowEvent e) {
@@ -287,17 +404,17 @@ public class Todo extends Program {
                         });
 
                         JTextField input = new JTextField(taskContent);
-                        newContent.addWindowListener(new WindowAdapter() {
-                            @Override
-                            public void windowClosing(WindowEvent e) {
-                                close.run();
-                            }
-                        });
 
                         JButton ok = new JButton("Save");
                         ok.addActionListener((ActionEvent e2) -> {
                             taskContent = input.getText();
                             contents.setText(taskContent);
+                            Main.db.run(conn -> {
+                                PreparedStatement ps = conn.prepareStatement("UPDATE tasks SET content = ? WHERE rowid = ?");
+                                ps.setString(1, taskContent);
+                                ps.setLong(2, rowid);
+                                ps.executeUpdate();
+                            });
                             close.run();
                         });
 
@@ -312,7 +429,7 @@ public class Todo extends Program {
                         }
                         colorMenuOpen = true;
                         
-                        JDialog colorMenu = new JDialog(frame);
+                        JDialog colorMenu = new JDialog(options);
                         colorMenu.setLayout(new BorderLayout());
                         colorMenu.setTitle("Change Color");
                         colorMenu.setSize(250, 350);
@@ -323,7 +440,7 @@ public class Todo extends Program {
                             colorMenuOpen = false;
                             colorMenu.dispose();
                         };
-                        Main.addCtrlOrCmdKeyPlusWCloseKey(colorMenu, colorMenu.getRootPane(), () -> close.run());
+                        Main.addCtrlOrCmdKeyPlusWCloseKey(colorMenu, colorMenu.getRootPane(), close);
                         colorMenu.addWindowListener(new WindowAdapter() {
                             @Override
                             public void windowClosing(WindowEvent e) {
@@ -332,7 +449,7 @@ public class Todo extends Program {
                         });
 
                         JRoundPanel preview = new JRoundPanel(300);
-                        preview.setBackground(Color.getHSBColor(taskColor / 100.0f, 0.65f, 0.94f));
+                        preview.setBackground(getTaskColor(taskColor));
                         preview.setPreferredSize(new Dimension(250, 250));
                         colorMenu.add(preview, BorderLayout.PAGE_START);
 
@@ -342,9 +459,11 @@ public class Todo extends Program {
                         colorMenu.add(label, BorderLayout.LINE_START);
 
                         JSlider slider = new JSlider(JSlider.HORIZONTAL);
+                        slider.setMinimum(0);
+                        slider.setMaximum(100);
                         slider.setValue(taskColor);
                         slider.addChangeListener((ChangeEvent e2) -> {
-                            preview.setBackground(Color.getHSBColor(slider.getValue() / 100.0f, 0.65f, 0.94f));
+                            preview.setBackground(getTaskColor(slider.getValue()));
                             preview.setOpaque(false);
                         });
                         colorMenu.add(slider, BorderLayout.LINE_END);
@@ -353,7 +472,13 @@ public class Todo extends Program {
                         save.setFont(save.getFont().deriveFont(Font.BOLD, 24.0f));
                         save.addActionListener((ActionEvent e2) -> {
                             taskColor = slider.getValue();
-                            bg.setBackground(Color.getHSBColor(taskColor / 100.0f, 0.65f, 0.94f));
+                            bg.setBackground(getTaskColor(taskColor));
+                            Main.db.run(conn -> {
+                                PreparedStatement ps = conn.prepareStatement("UPDATE tasks SET color = ? WHERE rowid = ?");
+                                ps.setInt(1, taskColor);
+                                ps.setLong(2, rowid);
+                                ps.executeUpdate();
+                            });
                             close.run();
                         });
                         colorMenu.add(save, BorderLayout.PAGE_END);
@@ -361,11 +486,16 @@ public class Todo extends Program {
                         colorMenu.setVisible(true);
                     });
                     delete.addActionListener((ActionEvent e1) -> {
-                        if (JOptionPane.showConfirmDialog(delete, "Are you sure you want to delete?", "Select an Option", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) == 0) {
+                        if (JOptionPane.showConfirmDialog(delete, "Are you sure you want to delete?", "Keep or Delete", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) == 0) {
                             tasksContainer.remove(bg);
                             options.dispose();
                             frame.revalidate();
                             frame.repaint();
+                            Main.db.run(conn -> {
+                                PreparedStatement ps = conn.prepareStatement("DELETE FROM tasks WHERE rowid = ?");
+                                ps.setLong(1, rowid);
+                                ps.executeUpdate();
+                            });
                         }
                     });
 
