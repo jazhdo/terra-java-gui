@@ -22,7 +22,6 @@ import java.awt.event.WindowEvent;
 import java.io.IOException;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.sql.Statement;
 
 import javax.swing.AbstractAction;
@@ -208,21 +207,22 @@ public class Todo extends Program {
         title.setFont(title.getFont().deriveFont(60f));
         header.add(title, BorderLayout.LINE_START);
 
-        ImageIcon settingsIcon;
-        try {
-            settingsIcon = new ImageIcon(Main.getResource("settings_icon.png"));
-        } catch (IOException ex) {
-            Main.logger.error("There was an error getting the settings logo. Error: {}", ex.getMessage());
-            JOptionPane.showMessageDialog(root, "Error: Getting the settings logo failed.");
-            System.exit(500);
-            return;
-        }
-        JButton settingsButton = new JButton(settingsIcon);
-        settingsButton.addActionListener((ActionEvent e) -> {
-            JDialog settings = new JDialog(frame);
+        // No time to do this; also there's nothing to set in settings 
+        // ImageIcon settingsIcon;
+        // try {
+        //     settingsIcon = new ImageIcon(Main.getResource("settings_icon.png"));
+        // } catch (IOException ex) {
+        //     Main.logger.error("There was an error getting the settings logo. Error: {}", ex.getMessage());
+        //     JOptionPane.showMessageDialog(root, "Error: Getting the settings logo failed.");
+        //     System.exit(500);
+        //     return;
+        // }
+        // JButton settingsButton = new JButton(settingsIcon);
+        // settingsButton.addActionListener((ActionEvent e) -> {
+        //     JDialog settings = new JDialog(frame);
             
-        });
-        header.add(settingsButton, BorderLayout.LINE_END);
+        // });
+        // header.add(settingsButton, BorderLayout.LINE_END);
 
         tasksContainer.setLayout(new BoxLayout(tasksContainer, BoxLayout.Y_AXIS));
         tasksContainer.setBorder(BorderFactory.createEmptyBorder(10, 20, 10, 20));
@@ -241,30 +241,28 @@ public class Todo extends Program {
 
         Main.db.run(conn -> {
             // Init tables
-            try (Statement s = conn.createStatement()) {
-                s.executeUpdate("CREATE TABLE IF NOT EXISTS tasks (color INTEGER NOT NULL, content TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0, timestamp INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))) STRICT");
-            } catch (SQLException ex) {
-                Main.logger.error("There was an error creating the tasks table. Error: {}", ex.getMessage());
-                return;
-            }
+            Statement s = conn.createStatement();
+            s.executeUpdate("CREATE TABLE IF NOT EXISTS tasks (color INTEGER NOT NULL, content TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0, timestamp INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))) STRICT");
 
-            try (PreparedStatement ps = conn.prepareStatement("SELECT color, content, done, rowid FROM tasks")) {
+            // Load tasks
+            PreparedStatement ps = conn.prepareStatement("SELECT color, content, rowid FROM tasks WHERE done = ?");
+            for (int i = 0; i < 2; i++) {
+                boolean done = i == 1;
+                ps.setInt(1, i);
                 ResultSet results = ps.executeQuery();
                 while (results.next()) {
                     int color = results.getInt("color");
                     long rowid = results.getLong("rowid");
                     String content = results.getString("content");
-                    boolean done = results.getInt("done") == 1;
                     SwingUtilities.invokeLater(() -> createTask(color, content, done, rowid));
                 }
-                SwingUtilities.invokeLater(() -> {
-                    frame.revalidate();
-                    frame.repaint();
-                });
-            } catch (SQLException ex) {
-                Main.logger.info("There was an error getting tasks from the tasks table. Error: {}", ex.getMessage());
-                JOptionPane.showMessageDialog(root, "Error: Failed to get tasks.");
             }
+
+            SwingUtilities.invokeLater(() -> {
+                root.requestFocusInWindow();
+                frame.revalidate();
+                frame.repaint();
+            });
         });
     }
 
@@ -350,6 +348,16 @@ public class Todo extends Program {
                     checkState = !checkState;
                     check.setIcon(checkState ? checkedIcon : uncheckedIcon);
                     check.setOpaque(false);
+                    if (checkState) tasksContainer.add(bg);
+                    else tasksContainer.add(bg, 0);
+                    Main.db.run(conn -> {
+                        PreparedStatement ps = conn.prepareStatement("UPDATE tasks SET done = ? WHERE rowid = ?");
+                        ps.setInt(1, checkState ? 1 : 0);
+                        ps.setLong(2, rowid);
+                        ps.executeUpdate();
+                    });
+                    frame.revalidate();
+                    frame.repaint();
                 } else if (e.getButton() == MouseEvent.BUTTON3) {
                     if (optionsOpened) {
                         JOptionPane.showMessageDialog(bg, "You can only have one instance of the options menu open.");
