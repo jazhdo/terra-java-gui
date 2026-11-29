@@ -12,16 +12,15 @@ public abstract class Program {
         this.name = name;
         frame = Main.newWindow(name, getSize().width, getSize().height);
 
-        Main.onClose(frame, () -> close());
-        Main.addCtrlOrCmdKeyPlusWCloseKey(frame, frame.getRootPane(), () -> close());
+        Runnable close = () -> {
+            wrapUp();
+            Main.openPrograms.remove(this);
+            frame.dispose();
+        };
+        Main.onClose(frame, close);
+        Main.addCtrlOrCmdKeyPlusWCloseKey(frame, frame.getRootPane(), close);
     }
 
     protected abstract Dimension getSize();
     protected abstract void wrapUp();
-
-    public void close() {
-        wrapUp();
-        Main.openPrograms.remove(this);
-        frame.dispose();
-    }
 }

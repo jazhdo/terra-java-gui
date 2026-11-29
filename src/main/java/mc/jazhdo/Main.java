@@ -47,6 +47,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import mc.jazhdo.programs.DVD;
+import mc.jazhdo.programs.Pomodoro;
 import mc.jazhdo.programs.Todo;
 
 public class Main {
@@ -150,6 +151,7 @@ public class Main {
         Class<? extends Program> clazz = switch (programs.indexOf(pageName)) {
             case 0 -> DVD.class;
             case 1 -> Todo.class;
+            case 2 -> Pomodoro.class;
             case -1 -> {
                 JOptionPane.showMessageDialog(root, "Error: Program " + pageName + " is invalid.");
                 yield Program.class;
