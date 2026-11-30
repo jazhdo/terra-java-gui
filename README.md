@@ -24,6 +24,14 @@
 
     > There are no settings for the pomodoro app because I ran out of time and motivation
 
+## How to run from source
+
+1. Download source
+2. Install maven and java 25 jdk & jre
+3. Make sure java and javac are both v25.0.5.1 (So that the newest fixes are out)
+5. Run "mvn clean package" or a coresponding command on windows
+6. Run "java -jar target/JavaGUI-0.1.0.jar" or a coresponding command on windows
+
 ## How it was made
 
 > Using Java Swing
