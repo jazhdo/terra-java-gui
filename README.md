@@ -18,7 +18,7 @@
 2. Download the executable for your OS (**ONLY TESTED ON MACOS ARM64**)
 3. Double click the executable
 4. You're in!
-    > For the DVD screensaver, right click anywhere on the screen to open settings.
+    > For the DVD screensaver, right click anywhere on the screen to open settings. (Note: The DVD settings mysteriously reset and its too close to the end of the week for me to spend lots of time finding the bug here; idk whats making it go wrong because all the code seems right)
 
     > For the Todo app, right click on any task to open up its menu and left click on any task to toggle the completion status of it
 
