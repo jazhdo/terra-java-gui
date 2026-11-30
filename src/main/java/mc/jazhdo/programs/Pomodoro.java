@@ -73,7 +73,7 @@ public class Pomodoro extends Program{
         centerCenter.setLayout(new BoxLayout(centerCenter, BoxLayout.Y_AXIS));
         centerCenter.setAlignmentX(Component.CENTER_ALIGNMENT);
         centerCenter.setAlignmentY(Component.CENTER_ALIGNMENT);
-        JLabel centerStage = new JLabel("Long Break");
+        JLabel centerStage = new JLabel("Work");
         centerStage.setFont(centerStage.getFont().deriveFont(Font.BOLD, 34.0f));
         centerStage.setAlignmentX(Component.CENTER_ALIGNMENT);
         JLabel centerStatus = new JLabel("0:00/25:00");
@@ -177,7 +177,10 @@ public class Pomodoro extends Program{
                     minute++;
                     if (minute == currentStageLength) {
                         stage++;
-                        JOptionPane.showMessageDialog(center, "Entering " + getTitle(stage) + " stage.");
+                        if (stage == 8) {
+                            stage = 0;
+                            JOptionPane.showMessageDialog(center, "Restarting pomodoro cycle. Entering Work Stage.");
+                        } else JOptionPane.showMessageDialog(center, "Entering " + getTitle(stage) + " stage.");
                         currentStageLength = getStageLength(stage);
                         minute = 0;
                         centerStage.setText(getTitle(stage));
