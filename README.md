@@ -5,7 +5,8 @@
 ## Requirements
 
 - 1080p display
-- A computer running either Linux, MacOS, or Windows
+- Access to the internet to download the latest release
+- A computer with a arm64 cpu running either Linux, MacOS, or Windows
 - A mouse and a keyboard
 
 ## Purpose
@@ -15,8 +16,8 @@
 ## How to Play
 
 1. Go to the releases page
-2. Download the executable for your OS (**ONLY TESTED ON MACOS ARM64**)
-3. Double click the executable
+2. Download the executable for your OS (**Made for MacOS**)
+3. Double click the executable (For MacOS, also allow it to open through the Privacy settings as MacOS is strict about random apps)
 4. You're in!
     > For the DVD screensaver, right click anywhere on the screen to open settings. (Note: The DVD settings mysteriously reset and its too close to the end of the week for me to spend lots of time finding the bug here; idk whats making it go wrong because all the code seems right)
 
@@ -34,7 +35,7 @@
 
 ## How it was made
 
-> Using Java Swing
+> Using Java Swing & JPackage
 
 ## Credits
 
